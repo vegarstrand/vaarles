@@ -1,4 +1,19 @@
 import { useState, useEffect, useCallback } from "react";
+import { initializeApp } from "firebase/app";
+import { getFirestore, doc, onSnapshot, setDoc } from "firebase/firestore";
+
+// Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyB4FaFTXPPiO26UroN7m7uztQhiOrHFD7c",
+  authDomain: "vaarles.firebaseapp.com",
+  projectId: "vaarles",
+  storageBucket: "vaarles.firebasestorage.app",
+  messagingSenderId: "640582673069",
+  appId: "1:640582673069:web:427ac28914e82ca0271c24"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
 
 const POINT_MULTIPLIERS = { 0: 3, 7: 2.5, 11: 1.5, 20: 1 };
 const REWARD_TIERS = [
@@ -56,18 +71,7 @@ function getNextTier(points) {
   return null;
 }
 
-function loadData() {
-  try {
-    const stored = localStorage.getItem("vaarles-data");
-    return stored ? JSON.parse(stored) : { users: [], books: [], logs: [] };
-  } catch {
-    return { users: [], books: [], logs: [] };
-  }
-}
-
-function saveData(data) {
-  localStorage.setItem("vaarles-data", JSON.stringify(data));
-}
+const EMPTY_DATA = { users: [], books: [], logs: [] };
 
 const inputStyle = {
   padding: "10px 14px", border: "1.5px solid #d4cbb8", borderRadius: 10,
@@ -486,20 +490,33 @@ function RewardTiersInfo() {
 }
 
 export default function VaarlesApp() {
-  const [data, setData] = useState({ users: [], books: [], logs: [] });
+  const [data, setData] = useState(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState(null);
   const [showAddUser, setShowAddUser] = useState(false);
   const [view, setView] = useState("home");
 
+  // Listen to Firebase in real-time
   useEffect(() => {
-    setData(loadData());
-    setLoading(false);
+    const unsub = onSnapshot(doc(db, "vaarles", "data"), (snap) => {
+      if (snap.exists()) {
+        setData(snap.data());
+      } else {
+        setData(EMPTY_DATA);
+      }
+      setLoading(false);
+    }, (err) => {
+      console.error("Firebase error:", err);
+      setLoading(false);
+    });
+    return () => unsub();
   }, []);
 
   const persist = useCallback((newData) => {
     setData(newData);
-    saveData(newData);
+    setDoc(doc(db, "vaarles", "data"), newData).catch((err) =>
+      console.error("Lagring feilet:", err)
+    );
   }, []);
 
   const addUser = (name, age) => {
